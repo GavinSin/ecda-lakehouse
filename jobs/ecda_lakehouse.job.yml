@@ -1,0 +1,22 @@
+# The nightly Lakeflow Job. Phase 1 has only the bronze task; gates, pipeline,
+# history and publish are added in later phases, and the 04:30 SGT schedule
+# and failure email in phase 5.
+
+resources:
+  jobs:
+    ecda_lakehouse:
+      name: ecda_lakehouse
+
+      tasks:
+        - task_key: bronze
+          spark_python_task:
+            python_file: ../bronze/ingest.py
+            parameters: ["--catalog", "${var.catalog}"]
+          environment_key: default
+          # One retry: a new source column fails the first attempt by design (see ingest.py).
+          max_retries: 1
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"

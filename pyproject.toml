@@ -20,12 +20,7 @@ dev = [
     "ipykernel",
 ]
 
-[project.scripts]
-main = "ecda_lakehouse.main:main"
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
 
 [tool.ruff]
 line-length = 120
