@@ -9,6 +9,7 @@ surface in silver where the gates can see them, and adds lineage columns:
   _source_file    full path of the file
   _file_modified  when the file landed in the volume
   _ingested_at    when this run loaded it
+  _row_id         rises with the row's position in its file (tie-breaker for silver)
   _rescued_data   added by Auto Loader: values that did not fit the schema (malformed rows)
 
 Run it again and nothing is loaded twice: the checkpoint records which files
@@ -60,13 +61,30 @@ def ingest(spark: SparkSession, catalog: str, dataset: str) -> int:
         )
     )
 
+    def append_batch(batch, batch_id: int) -> None:
+        # _row_id keeps each row's order within its file. Production breaks ties in
+        # the duplicate-programme rule by file order (a stable sort), so silver needs
+        # it for exact parity. A gzip file is read whole by one task, in order, so
+        # monotonically_increasing_id rises with the line number inside each file.
+        # It is only comparable within one _source_file.
+        (
+            batch.withColumn("_row_id", F.monotonically_increasing_id())
+            .write.mode("append")
+            # txnAppId + txnVersion make a retried micro-batch a no-op instead of a
+            # duplicate append: foreachBatch alone is at-least-once.
+            .option("txnAppId", f"bronze_{dataset}")
+            .option("txnVersion", batch_id)
+            .saveAsTable(table)
+        )
+
     (
         stream.writeStream
         # The checkpoint is what makes reruns safe: files already loaded are skipped.
         .option("checkpointLocation", checkpoint)
         # Process every new file, then stop. Batch cost, streaming bookkeeping.
         .trigger(availableNow=True)
-        .toTable(table)
+        .foreachBatch(append_batch)
+        .start()
         .awaitTermination()
     )
     return spark.table(table).count()
