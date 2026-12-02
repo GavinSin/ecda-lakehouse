@@ -1,0 +1,19 @@
+[Unit]
+Description=Push the ECDA raw archive to Databricks (learning copy, not production)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ecda
+Group=ecda
+# DATABRICKS_HOST and DATABRICKS_TOKEN. Owned by root, chmod 600; systemd reads it before dropping to User=.
+EnvironmentFile=/etc/ecda-databricks.env
+Environment=ECDA_RAW_DIR=/srv/raw_archive
+# Creates /var/lib/ecda-databricks-push owned by ecda and sets $STATE_DIRECTORY.
+StateDirectory=ecda-databricks-push
+ExecStart=/opt/ecda-lakehouse/vm/push.sh
+TimeoutStartSec=1800
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly push of the ECDA raw archive to Databricks
+
+[Timer]
+# 75 minutes after the 02:45 production load. The VM clock is Asia/Singapore.
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
