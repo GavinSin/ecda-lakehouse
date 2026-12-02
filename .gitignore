@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Databricks bundle (from template)
+.databricks/
+scratch/**
+!scratch/README.md
+**/explorations/**
+**/!explorations/README.md
+
+# Project: never commit credentials or production exports
+.databrickscfg
+parity/exports/
