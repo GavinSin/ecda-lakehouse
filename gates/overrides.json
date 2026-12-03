@@ -1,0 +1,13 @@
+[
+  {
+    "business_date": "2026-12-02",
+    "gate_name": "centre_disappearance",
+    "max_allowed": 36,
+    "accepted_codes": ["NT0090", "PT3190", "PT9712", "ST0017", "TP0300", "TP0302", "TP0372", "TP0375", "TP0383",
+                       "TP0384", "TP0535", "TP0647", "TP0651", "TP0779", "TP0803", "TP0859", "TP0867", "TP0946",
+                       "TP0952", "TP0954", "TP1048", "TP1094", "TP1101", "TP1165", "TP1169", "TP1170", "TP1179",
+                       "TP1185", "TP1211", "TP1215", "TP1346", "TP1355", "TP1359", "TP1360", "TP1361", "TP1466"],
+    "reason": "Mirrors production run_daily.py --max-disappeared 36 on 2026-12-02: 4 operating centres ECDA dropped, 31 unnamed provisional rows that never opened, and TP1360 (duplicate of ST0419). Reviewed in a replay before the production run.",
+    "approved_on": "2026-12-02"
+  }
+]

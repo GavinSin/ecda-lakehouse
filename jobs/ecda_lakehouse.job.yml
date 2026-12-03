@@ -1,4 +1,4 @@
-# The nightly Lakeflow Job. Phase 1 has only the bronze task; gates, pipeline,
+# The nightly Lakeflow Job. Tasks so far: bronze, gates. Pipeline,
 # history and publish are added in later phases, and the 04:30 SGT schedule
 # and failure email in phase 5.
 
@@ -15,6 +15,17 @@ resources:
           environment_key: default
           # One retry: a new source column fails the first attempt by design (see ingest.py).
           max_retries: 1
+
+        - task_key: gates
+          depends_on:
+            - task_key: bronze
+          spark_python_task:
+            python_file: ../gates/run.py
+            # 15 dates a run keeps a history replay inside the Free Edition daily quota
+            # (about 1.5 minutes of compute per date).
+            parameters: ["--catalog", "${var.catalog}", "--max-dates", "15"]
+          environment_key: default
+          # No retry: a blocked date must fail the run (and email, from phase 5), not be retried.
 
       environments:
         - environment_key: default
