@@ -11,10 +11,8 @@ A FAILED date is skipped for good, like production: the next date is compared
 with the last accepted one. Every write for a date is replaced on a rerun, so a
 crash midway is safe: the date is simply processed again.
 
-The task fails at the end if any date was blocked, or if the newest _DONE date is
-older than --max-feed-age-days (D15: catches an expired token or a dead push timer).
-Phase 5 moves the "fail if blocked" to the publish task, so GATED dates still flow
-through the later tasks in the same run.
+A blocked date does not fail this task; gates/check.py, the last task, fails the run
+(a retry of this task would otherwise gate the next batch and hide the failure).
 
 Testing: --dates 2026-12-01,2026-12-02 --silver-schema silver_test bypasses the
 queue and writes to a scratch schema.
@@ -26,8 +24,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date
 
 from databricks.sdk.runtime import dbutils
 from pyspark.sql import SparkSession
@@ -42,7 +39,6 @@ sys.path.insert(0, _HERE)
 import gates  # noqa: E402
 from transform import transform_date  # noqa: E402
 
-SGT = ZoneInfo("Asia/Singapore")
 
 DDL = {
     "snapshot": "business_date DATE, status STRING, decided_at TIMESTAMP, published_at TIMESTAMP, notes STRING",
@@ -209,7 +205,6 @@ def main() -> None:
     p.add_argument("--catalog", default="workspace")
     p.add_argument("--silver-schema", default="silver")
     p.add_argument("--max-dates", type=int, default=15)
-    p.add_argument("--max-feed-age-days", type=int, default=2)
     p.add_argument("--dates", help="testing only: comma-separated dates, bypassing the queue")
     a = p.parse_args()
 
@@ -228,16 +223,10 @@ def main() -> None:
         if not ok:
             failed.append(str(d))
 
-    problems = []
-    if failed:
-        problems.append(f"blocked dates: {failed} (see {ctx.t('dq_check')})")
-    newest = max(done) if done else None
-    today = datetime.now(SGT).date()
-    if newest is None or (today - newest) > timedelta(days=a.max_feed_age_days):
-        problems.append(f"feed stale: newest pushed date is {newest}, today is {today} "
-                        f"(check the VM push timer and its token)")
-    if problems:
-        raise RuntimeError("; ".join(problems))
+    # A blocked date does NOT fail this task: gates/check.py fails the run instead.
+    # Failing here let serverless retry the task, and the retry gated the next batch
+    # and turned the run green (2026-12-03).
+    print(f"gated {len(todo) - len(failed)}, blocked {len(failed)}: {failed}")
 
 
 if __name__ == "__main__":

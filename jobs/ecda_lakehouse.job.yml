@@ -1,4 +1,4 @@
-# The nightly Lakeflow Job. Tasks so far: bronze, gates. Pipeline,
+# The nightly Lakeflow Job. Tasks so far: bronze, gates, check. Pipeline,
 # history and publish are added in later phases, and the 04:30 SGT schedule
 # and failure email in phase 5.
 
@@ -25,7 +25,20 @@ resources:
             # (about 1.5 minutes of compute per date).
             parameters: ["--catalog", "${var.catalog}", "--max-dates", "15"]
           environment_key: default
-          # No retry: a blocked date must fail the run (and email, from phase 5), not be retried.
+          # A blocked date does not fail this task (see check below). It still fails on a real
+          # error, and a serverless retry then redoes the unfinished date, which is safe.
+
+        - task_key: check
+          depends_on:
+            - task_key: gates
+          spark_python_task:
+            python_file: ../gates/check.py
+            parameters: ["--catalog", "${var.catalog}", "--run-start", "{{job.start_time.iso_datetime}}"]
+          environment_key: default
+          # Fails the run if this run blocked a date or the feed is stale (D15). It only reads,
+          # so an automatic retry fails the same way. Why it is separate: serverless retries a
+          # failed task on its own, and max_retries: 0 is dropped on deploy. When gates itself
+          # failed, the retry gated the next batch and the run ended SUCCESS (2026-12-03).
 
       environments:
         - environment_key: default
