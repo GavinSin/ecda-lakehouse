@@ -4,7 +4,9 @@ For every date in the volume that has a _DONE marker and is newer than the last
 date already decided (GATED, PASSED or FAILED in silver.snapshot):
   1. datasets_present, then transform (gates/transform.py) and all gates (gates/gates.py)
   2. write the gate results to silver.dq_check
-  3. passed  -> typed staging tables (silver.stg_centre / stg_vacancy / stg_fee),
+  3. passed  -> typed staging tables (silver.stg_centre / stg_vacancy / stg_fee, and
+                stg_unmatched_service: fee rows whose centre is not in the centres file,
+                which production drops and logs as SERVICE_WITHOUT_CENTRE; D22),
                 silver.load_metric, snapshot status GATED
      blocked -> snapshot status FAILED; silver is not touched for that date
 A FAILED date is skipped for good, like production: the next date is compared
@@ -47,7 +49,13 @@ DDL = {
     "load_metric": "business_date DATE, metric STRING, value DOUBLE",
     "gate_override": "business_date DATE, gate_name STRING, max_allowed INT, accepted_codes ARRAY<STRING>, "
                      "reason STRING, approved_on DATE",
+    # D22. Created up front (not on first write) because the pipeline reads it, and dates
+    # gated before 2026-12-04 never wrote it. Column order = UNMATCHED_COLS + business_date.
+    "stg_unmatched_service": "_row_id BIGINT, centre_key STRING, level_code STRING, service_type_code STRING, "
+                             "citizenship_code STRING, published_fee DOUBLE, remarks STRING, business_date DATE",
 }
+UNMATCHED_COLS = ["_row_id", "centre_key", "level_code", "service_type_code", "citizenship_code",
+                  "published_fee", "remarks"]
 
 
 class Ctx:
@@ -193,6 +201,7 @@ def process(ctx: Ctx, d: date, present: set[str]) -> bool:
     replace_for_date(ctx, t.centres, "stg_centre", d)
     replace_for_date(ctx, t.vacancy, "stg_vacancy", d)
     replace_for_date(ctx, t.fees, "stg_fee", d)
+    replace_for_date(ctx, t.unmatched_services.select(*UNMATCHED_COLS), "stg_unmatched_service", d)
     ctx.sql(f"DELETE FROM {ctx.t('load_metric')} WHERE business_date = :d", d=d)
     (ctx.spark.createDataFrame([(d, k, float(v)) for k, v in t.stats.items()], DDL["load_metric"])
         .write.mode("append").saveAsTable(ctx.t("load_metric")))

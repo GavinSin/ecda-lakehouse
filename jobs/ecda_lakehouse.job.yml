@@ -1,5 +1,5 @@
-# The nightly Lakeflow Job. Tasks so far: bronze, gates, check. Pipeline,
-# history and publish are added in later phases, and the 04:30 SGT schedule
+# The nightly Lakeflow Job. Tasks so far: bronze, gates, identity, pipeline, check.
+# History and publish are added in later phases, and the 04:30 SGT schedule
 # and failure email in phase 5.
 
 resources:
@@ -28,9 +28,28 @@ resources:
           # A blocked date does not fail this task (see check below). It still fails on a real
           # error, and a serverless retry then redoes the unfinished date, which is safe.
 
-        - task_key: check
+        - task_key: identity
           depends_on:
             - task_key: gates
+          spark_python_task:
+            python_file: ../identity/run.py
+            parameters: ["--catalog", "${var.catalog}"]
+          environment_key: default
+          # Gives every centre code a permanent centre_id (D24); a plain task, not part of the
+          # pipeline, because it reads its own previous state. Rerun-safe, so a serverless
+          # retry is harmless. A code collision fails it on purpose, and a retry fails the same way.
+
+        - task_key: pipeline
+          depends_on:
+            - task_key: identity
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ecda_silver.id}
+          # Rebuilds silver from staging for every accepted date. A date blocked in this run
+          # has no staging rows, so the pipeline runs anyway and check still fails the run.
+
+        - task_key: check
+          depends_on:
+            - task_key: pipeline
           spark_python_task:
             python_file: ../gates/check.py
             parameters: ["--catalog", "${var.catalog}", "--run-start", "{{job.start_time.iso_datetime}}"]

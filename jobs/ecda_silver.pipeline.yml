@@ -1,0 +1,17 @@
+# Task 3: the Lakeflow Declarative Pipeline (Free Edition allows one). It reads the typed
+# staging tables Task 2 wrote (silver.stg_*) for accepted dates and publishes
+# silver.centre_daily / fee_daily / vacancy_daily / quarantine, with expectations.
+# Materialized views, not streaming tables: Task 2 rewrites a date's staging rows on a
+# rerun (replaceWhere), which a streaming read would reject.
+
+resources:
+  pipelines:
+    ecda_silver:
+      name: ecda_silver
+      catalog: ${var.catalog}
+      schema: silver
+      serverless: true
+      continuous: false
+      libraries:
+        - glob:
+            include: ../pipeline/**
